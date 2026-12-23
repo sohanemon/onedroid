@@ -48,6 +48,15 @@ function doctor() {
     warnings=$((warnings + 1))
   fi
 
+  if [ -r /etc/polkit-1/rules.d/50-onedroid.rules ] &&
+    grep -Fq 'action.lookup("unit") == "waydroid-container.service"' /etc/polkit-1/rules.d/50-onedroid.rules &&
+    grep -Fq "subject.user == \"${USER:-}\"" /etc/polkit-1/rules.d/50-onedroid.rules; then
+    doctor_row "Passwordless start/stop" "Configured for ${USER:-current user}"
+  else
+    doctor_row "Passwordless start/stop" "Not configured; run '$SCRIPT_NAME setup-permissions' or 'init'"
+    warnings=$((warnings + 1))
+  fi
+
   status=$(waydroid status 2>&1) || status="Status command failed: $status"
   while IFS= read -r line; do
     [[ -n $line ]] || continue

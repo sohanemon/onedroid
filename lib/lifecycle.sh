@@ -14,7 +14,10 @@ function start_waydroid() {
   fi
 
   echo "🚀 Starting Waydroid container..."
-  sudo systemctl start waydroid-container.service
+  if ! systemctl start waydroid-container.service; then
+    echo "❌ Could not start Waydroid without authentication. Run '$SCRIPT_NAME setup-permissions' once to grant this user access."
+    return 1
+  fi
 
   echo "🪟 Launching Waydroid UI..."
   launch_waydroid_ui
@@ -30,8 +33,8 @@ function stop_waydroid() {
   if waydroid_initialized; then
     waydroid session stop || true
   fi
-  if ! sudo systemctl stop waydroid-container.service; then
-    echo "❌ Could not stop waydroid-container.service"
+  if ! systemctl stop waydroid-container.service; then
+    echo "❌ Could not stop Waydroid without authentication. Run '$SCRIPT_NAME setup-permissions' once to grant this user access."
     return 1
   fi
 

@@ -1,8 +1,4 @@
 ANDROID_TV_OTA="https://waydroid-atv.github.io/ota"
-ANDROID16_FIXED_URL="https://drive.usercontent.google.com/download?id=1MeFBajp-IVILssFEmMLaGz3BWN2qvKuG&export=download&confirm=t"
-ANDROID16_FIXED_SHA="6c057275bcadde60fa3d19f4012455a643ed18e5846a1227971e526d6491ed44"
-ANDROID16_FIXED_NAME="lineage-23.2-20260803-GAPPS-waydroid_x86_64.zip"
-ANDROID16_FIXED_STAMP=1785785040
 
 function waydroid_network() {
   local address script=/usr/lib/waydroid/data/scripts/waydroid-net.sh
@@ -29,6 +25,16 @@ function current_android_version() {
     https://ota.waydro.id/system/lineage/waydroid_x86_64/*) echo 13 ;;
     "$ANDROID_TV_OTA"/a16-qpr2/system/lineage/waydroid_x86_64/*) echo 16 ;;
     "$ANDROID_TV_OTA"/a17-qpr0/system/lineage/waydroid_x86_64/*) echo 17 ;;
+    *) echo unknown ;;
+  esac
+}
+
+function current_android_variant() {
+  local channel
+  channel=$(awk -F' = ' '$1 == "system_ota" {print $2; exit}' /var/lib/waydroid/waydroid.cfg 2>/dev/null || true)
+  case "$channel" in
+    */GAPPS.json) echo GAPPS ;;
+    */VANILLA.json) echo VANILLA ;;
     *) echo unknown ;;
   esac
 }

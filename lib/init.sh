@@ -1,3 +1,8 @@
+ANDROID16_FIXED_URL="https://drive.usercontent.google.com/download?id=1MeFBajp-IVILssFEmMLaGz3BWN2qvKuG&export=download&confirm=t"
+ANDROID16_FIXED_SHA="6c057275bcadde60fa3d19f4012455a643ed18e5846a1227971e526d6491ed44"
+ANDROID16_FIXED_NAME="lineage-23.2-20260803-GAPPS-waydroid_x86_64.zip"
+ANDROID16_FIXED_STAMP=1785785040
+
 function android_channels() {
   case "$1" in
     13) printf '%s\n%s\n' 'https://ota.waydro.id/system' 'https://ota.waydro.id/vendor' ;;
@@ -30,7 +35,7 @@ function download_verified() {
 }
 
 function initialize_android_images() {
-  local version=$1 system_type=GAPPS system_channel vendor_channel channel_file part name
+  local version=$1 system_type=${2:-GAPPS} system_channel vendor_channel channel_file part name
   local cache="${XDG_CACHE_HOME:-$HOME/.cache}/onedroid"
   local work_dir
   local -A channels urls sums files stamps rels
@@ -61,7 +66,7 @@ function initialize_android_images() {
     files[$part]="$cache/$name"
   done
 
-  if [[ $version == 16 ]] && (( stamps[system] < ANDROID16_FIXED_STAMP )); then
+  if [[ $version == 16 && $system_type == GAPPS ]] && (( stamps[system] < ANDROID16_FIXED_STAMP )); then
     for part in system vendor; do
       urls[$part]=$ANDROID16_FIXED_URL
       sums[$part]=$ANDROID16_FIXED_SHA
@@ -80,7 +85,7 @@ function initialize_android_images() {
       "$work_dir/$part.json" "${files[$part]}" "${sums[$part]}" "${stamps[$part]}" "$work_dir/$part/${rels[$part]}"
   done
 
-  echo "🔧 Installing Android $version (GAPPS) images..."
+  echo "🔧 Installing Android $version ($system_type) images..."
   if ! sudo waydroid init -c "file://$work_dir/system" -v "file://$work_dir/vendor" -r lineage -s "$system_type"; then
     return 1
   fi
@@ -93,12 +98,12 @@ function initialize_android_images() {
 }
 
 function initialize_waydroid() {
-  local answer selected current
-  local version=${1:-}
+  local answer selected current current_variant default_variant=GAPPS
+  local version=${1:-} variant=${2:-}
   if [[ -z $version && -t 0 ]]; then
     echo "Choose Android version:"
     echo "  1) Android 13 (standard Waydroid channel)"
-    echo "  2) Android 16 (WayDroid-ATV; GAPPS only)"
+    echo "  2) Android 16 (WayDroid-ATV)"
     echo "  3) Android 17 (WayDroid-ATV)"
     if ! read -r -p "Version [1-3, default 1]: " selected; then
       echo "Android version selection cancelled."
@@ -118,7 +123,33 @@ function initialize_waydroid() {
     return 2
   fi
 
+  current_variant=$(current_android_variant)
+  [[ $current_variant == VANILLA ]] && default_variant=VANILLA
+  if [[ -z $variant && -t 0 ]]; then
+    echo "Choose image variant:"
+    echo "  1) GAPPS (Google apps included)"
+    echo "  2) VANILLA (no Google apps)"
+    if ! read -r -p "Variant [1=GAPPS, 2=VANILLA, default $default_variant]: " selected; then
+      echo "Android image variant selection cancelled."
+      return 1
+    fi
+    case "$selected" in
+      "") variant=$default_variant ;;
+      1) variant=GAPPS ;;
+      2) variant=VANILLA ;;
+      *) echo "❌ Choose 1 or 2"; return 2 ;;
+    esac
+  elif [[ -z $variant ]]; then
+    variant=$default_variant
+  fi
+  variant=${variant^^}
+  if [[ $variant != GAPPS && $variant != VANILLA ]]; then
+    echo "❌ Android image variant must be gapps or vanilla"
+    return 2
+  fi
+
   sudo -v
+  configure_permissions
   if sudo test -e /etc/sudoers.d/waydroid; then
     sudo rm -f /etc/sudoers.d/waydroid
     echo "Removed the old broad Waydroid sudoers rules."
@@ -126,14 +157,15 @@ function initialize_waydroid() {
 
   if waydroid_initialized; then
     current=$(current_android_version)
-    if [[ $current == "$version" ]]; then
-      echo "✅ Android $version is already initialized"
+    current_variant=$(current_android_variant)
+    if [[ $current == "$version" && $current_variant == "$variant" ]]; then
+      echo "✅ Android $version ($variant) is already initialized"
     else
-      echo "⚠️ Switching from Android $current to Android $version removes all installed apps and Android data."
+      echo "⚠️ Switching from Android $current ($current_variant) to Android $version ($variant) removes all installed apps and Android data."
       if ! clean_reset_waydroid; then
         return 1
       fi
-      initialize_android_images "$version"
+      initialize_android_images "$version" "$variant"
     fi
   else
     if [ -e /var/lib/waydroid/waydroid.cfg ]; then
@@ -142,7 +174,7 @@ function initialize_waydroid() {
         return 1
       fi
     fi
-    initialize_android_images "$version"
+    initialize_android_images "$version" "$variant"
   fi
 
   if [ -t 0 ]; then
