@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+set -e
+
+PATH="/usr/bin${PATH:+:$PATH}"
+export PATH
+
+ACTION="${1:-help}"
+SCRIPT_NAME="${0##*/}"
+SCRIPT_PATH=$(realpath -e -- "${BASH_SOURCE[0]}")
+SCRIPT_DIR=$(dirname -- "$SCRIPT_PATH")
+
+for module in common network init cleanup lifecycle doctor; do
+  source "$SCRIPT_DIR/lib/$module.sh"
+done
+
+case "$ACTION" in
+-h | --help | help)
+  echo "Usage: $SCRIPT_NAME [start|stop|init [13|16|17]|doctor [--fix]|clean [--apps|--all]|fix-network|help]"
+  echo "  start       Start Waydroid and show its UI"
+  echo "  stop        Stop Waydroid"
+  echo "  init [VER]  Choose Android 13, 16, or 17; switching requires a clean reset"
+  echo "  doctor      Show installed Android/images and check system health"
+  echo "              Add --fix to apply safe repairs, such as missing UFW rules"
+  echo "  clean       Remove wrapper downloads and safe temporary cache"
+  echo "  clean --apps Clear Android apps and user data; keep system images"
+  echo "  clean --all  Remove all Waydroid data and images after confirmation"
+  echo "  fix-network Add only the required UFW rules for waydroid0"
+  echo "  help        Show this help message"
+  ;;
+start)
+  echo "📊 $(waydroid status | head -1)"
+  start_waydroid
+  ;;
+stop)
+  stop_waydroid
+  ;;
+init)
+  shift
+  initialize_waydroid "${1:-}"
+  ;;
+doctor)
+  shift
+  doctor "$@"
+  ;;
+clean)
+  shift
+  clean_waydroid "$@"
+  ;;
+fix-network)
+  fix_network
+  ;;
+*)
+  echo "Usage: $SCRIPT_NAME [start|stop|init [13|16|17]|doctor [--fix]|clean [--apps|--all]|fix-network|help]"
+  exit 1
+  ;;
+esac
