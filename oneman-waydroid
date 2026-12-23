@@ -257,14 +257,18 @@ function waydroid_user_data_dir() {
 
 function clean_reset_waydroid() {
   local answer user_data_dir user_state_dir
-  if [ ! -t 0 ] || ! read -r -p "Type RESET to erase all Waydroid apps, data, and system images: " answer || [[ $answer != RESET ]]; then
-    echo "Waydroid reset cancelled; existing data is unchanged."
-    return 1
-  fi
   user_data_dir=$(waydroid_user_data_dir) || return 1
   user_state_dir=${user_data_dir%/data}
   if [[ -L /var/lib/waydroid || -L $user_state_dir || -L $user_data_dir ]]; then
     echo "❌ Waydroid data path is a symlink; refusing to delete it"
+    return 1
+  fi
+  if [[ ! -e /var/lib/waydroid && ! -e $user_state_dir ]]; then
+    echo "No Waydroid installation or user data found; nothing to erase."
+    return 0
+  fi
+  if [ ! -t 0 ] || ! read -r -p "Type RESET to erase all Waydroid apps, data, and system images: " answer || [[ $answer != RESET ]]; then
+    echo "Waydroid reset cancelled; existing data is unchanged."
     return 1
   fi
   if ! stop_waydroid; then
@@ -283,7 +287,7 @@ function clean_reset_waydroid() {
     echo "❌ Could not remove the old Waydroid data"
     return 1
   fi
-  if ! rm -rf -- "$user_state_dir"; then
+  if ! sudo rm -rf -- "$user_state_dir"; then
     echo "❌ Could not remove the Waydroid user data"
     return 1
   fi
@@ -352,8 +356,15 @@ function clean_apps() {
     return 1
   fi
   if [ -d "$user_data_dir" ]; then
-    size=$(du -sh "$user_data_dir" 2>/dev/null | awk 'NR == 1 {print $1}')
-    rm -rf -- "$user_data_dir"
+    if ! sudo -v; then
+      echo "❌ App/data cleanup needs sudo authorization; nothing was removed"
+      return 1
+    fi
+    size=$(sudo du -sh "$user_data_dir" 2>/dev/null | awk 'NR == 1 {print $1}')
+    if ! sudo find "$user_data_dir" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +; then
+      echo "❌ Could not remove Android apps and user data"
+      return 1
+    fi
     echo "Removed Android apps and user data ($size); system images were kept."
   else
     echo "No Android user data found; system images were kept."
@@ -368,7 +379,7 @@ function clean_waydroid() {
     --all)
       if clean_reset_waydroid; then
         clean_download_cache
-        echo "Removed Waydroid apps, user data, and system images."
+        echo "Waydroid full cleanup complete."
       else
         return 1
       fi
@@ -464,8 +475,14 @@ function start_waydroid() {
 }
 
 function stop_waydroid() {
+  if ! waydroid_initialized && ! systemctl is-active -q waydroid-container.service; then
+    echo "Waydroid is not initialized or running; nothing to stop."
+    return 0
+  fi
   echo "🛑 Stopping Waydroid..."
-  waydroid session stop || true
+  if waydroid_initialized; then
+    waydroid session stop || true
+  fi
   if ! sudo systemctl stop waydroid-container.service; then
     echo "❌ Could not stop waydroid-container.service"
     return 1
