@@ -9,31 +9,49 @@ SCRIPT_NAME="${0##*/}"
 SCRIPT_PATH=$(realpath -e -- "${BASH_SOURCE[0]}")
 SCRIPT_DIR=$(dirname -- "$SCRIPT_PATH")
 
-for module in common network init cleanup lifecycle doctor permissions; do
+for module in common network init cleanup lifecycle doctor permissions config; do
   source "$SCRIPT_DIR/lib/$module.sh"
 done
 
-case "$ACTION" in
--h | --help | help)
-  echo "Usage: $SCRIPT_NAME [start|stop|init [13|16|17] [GAPPS|VANILLA]|setup-permissions|doctor [--fix]|clean [--apps|--all]|fix-network|help]"
-  echo "  start       Start Waydroid and show its UI"
-  echo "  stop        Stop Waydroid"
+usage() {
+  echo "Usage: $SCRIPT_NAME [start [PACKAGE]|stop|ls|list|init [13|16|17] [GAPPS|VANILLA]|setup-permissions|config[.<setting>]|doctor [--fix]|clean [--apps|--all]|fix-network|help]"
+  echo "  start [PACKAGE]  Start Waydroid and show its UI, or launch one Android app"
+  echo "  stop             Stop Waydroid"
+  echo "  ls|list          List installed Android apps"
   echo "  setup-permissions Install a narrow polkit rule for passwordless start/stop"
   echo "  init [VER] [VARIANT]  Choose Android version and GAPPS or VANILLA; switching requires a clean reset"
-  echo "  doctor      Show installed Android/images and check system health"
-  echo "              Add --fix to apply safe repairs, such as missing UFW rules"
-  echo "  clean       Remove wrapper downloads and safe temporary cache"
-  echo "  clean --apps Clear Android apps and user data; keep system images"
-  echo "  clean --all  Remove all Waydroid data and images after confirmation"
-  echo "  fix-network Add only the required UFW rules for waydroid0"
-  echo "  help        Show this help message"
+  echo "  config           Show current Waydroid configuration and settings"
+  echo "  config.multi-window [enable|disable|status]  Configure per-app windows"
+  echo "  config.width|height|width-padding|height-padding [0-9999|reset|status]"
+  echo "  config.suspend-action [freeze|stop|status]  Configure session suspend behavior"
+  echo "  config.auto-adb [enable|disable|status]  Configure ADB authentication handling"
+  echo "  doctor           Show installed Android/images and check system health"
+  echo "                   Add --fix to apply safe repairs, such as missing UFW rules"
+  echo "  clean            Remove wrapper downloads and safe temporary cache"
+  echo "  clean --apps     Clear Android apps and user data; keep system images"
+  echo "  clean --all      Remove all Waydroid data and images after confirmation"
+  echo "  fix-network      Add only the required UFW rules for waydroid0"
+  echo "  help             Show this help message"
+}
+
+case "$ACTION" in
+-h | --help | help)
+  usage
   ;;
 start)
+  shift
+  if (( $# > 1 )); then
+    usage
+    exit 1
+  fi
   echo "📊 $(waydroid status | head -1)"
-  start_waydroid
+  start_waydroid "${1:-}"
   ;;
 stop)
   stop_waydroid
+  ;;
+ls | list)
+  list_waydroid_apps
   ;;
 init)
   shift
@@ -47,6 +65,37 @@ clean)
   shift
   clean_waydroid "$@"
   ;;
+config)
+  print_waydroid_config
+  ;;
+config.multi-window)
+  shift
+  configure_multi_window "$@"
+  ;;
+config.width)
+  shift
+  configure_numeric_property "Width" persist.waydroid.width config.width "$@"
+  ;;
+config.height)
+  shift
+  configure_numeric_property "Height" persist.waydroid.height config.height "$@"
+  ;;
+config.width-padding)
+  shift
+  configure_numeric_property "Width padding" persist.waydroid.width_padding config.width-padding "$@"
+  ;;
+config.height-padding)
+  shift
+  configure_numeric_property "Height padding" persist.waydroid.height_padding config.height-padding "$@"
+  ;;
+config.suspend-action)
+  shift
+  configure_suspend_action "$@"
+  ;;
+config.auto-adb)
+  shift
+  configure_auto_adb "$@"
+  ;;
 fix-network)
   fix_network
   ;;
@@ -54,7 +103,7 @@ setup-permissions)
   configure_permissions
   ;;
 *)
-  echo "Usage: $SCRIPT_NAME [start|stop|init [13|16|17] [GAPPS|VANILLA]|setup-permissions|doctor [--fix]|clean [--apps|--all]|fix-network|help]"
+  usage
   exit 1
   ;;
 esac

@@ -27,5 +27,10 @@ EOF
     echo "❌ Could not install the Waydroid polkit rule"
     return 1
   fi
+  printf '%s\n' "$user" > "$rule"
+  if ! sudo install -D -o root -g root -m 0644 "$rule" /var/lib/onedroid/permissions-user; then
+    echo "❌ Rule installed, but could not record its owner for doctor"
+    return 1
+  fi
   echo "✅ Passwordless Waydroid start/stop enabled for active local user $user"
 }

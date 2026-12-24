@@ -10,6 +10,10 @@ function waydroid_network() {
   fi
 }
 
+function waydroid_session_running() {
+  waydroid status 2>/dev/null | grep -qE '^Session:[[:space:]]+RUNNING'
+}
+
 function waydroid_initialized() {
   local images
   [ -r /var/lib/waydroid/waydroid.cfg ] || return 1
